@@ -193,15 +193,23 @@ export function createDiscoveryService({ fetchImpl = fetch, overpassUrls = confi
   const guideCache = createCache({ ttlMs: 24 * HOUR, max: 300 });
   const summaryCache = createCache({ ttlMs: 7 * 24 * HOUR, max: 1000 });
   const infoCache = createCache({ ttlMs: 7 * 24 * HOUR, max: 1000 });
+  // Stop sending traffic to public mirrors briefly after they both rate-limit us.
+  // This protects shared OSM infrastructure and makes subsequent UI requests fail fast.
+  let overpassCooldownUntil = 0;
+  const OVERPASS_COOLDOWN_MS = 60_000;
 
   async function overpass(query) {
+    if (Date.now() < overpassCooldownUntil) {
+      throw new UpstreamError("Overpass providers are rate-limiting requests; retry shortly", { status: 429 });
+    }
     let lastError;
-    for (const url of overpassUrls) {
+    for (let index = 0; index < overpassUrls.length; index++) {
+      const url = overpassUrls[index];
       try {
         const json = await fetchJson(url, {
           fetchImpl,
           method: "POST",
-          timeoutMs: 30_000,
+          timeoutMs: 18_000,
           headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
           body: `data=${encodeURIComponent(query)}`,
         });
@@ -212,6 +220,9 @@ export function createDiscoveryService({ fetchImpl = fetch, overpassUrls = confi
         return json.elements || [];
       } catch (err) {
         lastError = err;
+        if (err?.status === 429 && index === overpassUrls.length - 1) {
+          overpassCooldownUntil = Date.now() + OVERPASS_COOLDOWN_MS;
+        }
       }
     }
     throw lastError || new UpstreamError("No places provider configured");
@@ -235,6 +246,9 @@ export function createDiscoveryService({ fetchImpl = fetch, overpassUrls = confi
         try {
           results[index] = { elements: await overpass(queryFor(batch)), failed: [] };
         } catch (batchError) {
+          // A 429 is a provider-wide signal, not a query-size problem. Do not fan out
+          // individual retries: that would amplify the rate limit and make the UI slower.
+          if (batchError?.status === 429) throw batchError;
           const individual = await Promise.all(batch.map(async (category) => {
             try {
               return { elements: await overpass(queryFor([category])), failed: [] };
@@ -264,7 +278,7 @@ export function createDiscoveryService({ fetchImpl = fetch, overpassUrls = confi
         }
       }
     }
-    await Promise.all(Array.from({ length: Math.min(2, batches.length) }, () => worker()));
+    await worker();
     const elements = results.flatMap((item) => item.elements);
     const failures = results.flatMap((item) => item.failed);
     if (!elements.length && failures.length) throw failures[failures.length - 1];
