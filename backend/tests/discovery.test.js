@@ -99,6 +99,22 @@ test("places(): splits overloaded multi-category queries and keeps successful ca
   assert.equal(calls.length, 3, "one combined request plus one request per category");
 });
 
+test("places(): stops category fallback immediately when a smaller query becomes rate-limited", async () => {
+  let calls = 0;
+  const fetchImpl = async (_url, options) => {
+    calls++;
+    const query = new URLSearchParams(options.body).get("data");
+    if (calls <= 2) return jsonResponse({}, false, 504); // combined query: both mirrors
+    return jsonResponse({}, false, 429); // first category fallback: both mirrors
+  };
+  const svc = createDiscoveryService({
+    fetchImpl,
+    overpassUrls: ["https://mirror-a/api", "https://mirror-b/api"],
+  });
+  await assert.rejects(() => svc.places({ lat: 13.629, lng: 79.419, categories: ["landmark", "temple", "park", "cafe"] }), /429/);
+  assert.equal(calls, 4, "fallback stops after the first category receives 429 from both mirrors");
+});
+
 test("places(): stops retry fan-out and opens a short cooldown when every mirror rate-limits", async () => {
   let calls = 0;
   const fetchImpl = async () => {
