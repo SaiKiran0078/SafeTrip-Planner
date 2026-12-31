@@ -1,0 +1,24 @@
+# HTTPS for a server with a public domain name. Live location and "install app" need HTTPS.
+# 1. Point your domain's DNS at this server and open ports 80 and 443.
+# 2. In .env set DOMAIN=trips.example.com and CORS_ORIGIN=https://trips.example.com
+# 3. docker compose -f docker-compose.yml -f docker-compose.https.yml up -d --build
+services:
+  https:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - frontend
+    command: caddy reverse-proxy --from ${DOMAIN:?Set DOMAIN in your .env file} --to frontend:80
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+
+  backend:
+    environment:
+      # Two proxies now sit in front of the API: Caddy and nginx.
+      TRUST_PROXY: 2
+
+volumes:
+  caddy_data:

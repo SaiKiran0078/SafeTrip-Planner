@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-label="SafeTrip. Discover it. Plan it. Travel it together.">
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#12343f"/><stop offset="1" stop-color="#0f6e7c"/></linearGradient></defs>
+  <rect width="1200" height="320" rx="24" fill="url(#bg)"/>
+  <path d="M760 270h230a62 62 0 000-124H860a62 62 0 010-124h200" transform="translate(20 14)" fill="none" stroke="#fffaf0" stroke-opacity=".16" stroke-width="16" stroke-linecap="round"/>
+  <circle cx="1080" cy="36" r="24" fill="#f2b366"/>
+  <g transform="translate(80 100) scale(3)">
+    <rect width="40" height="40" rx="11" fill="#fffaf0"/>
+    <path d="M13 30.5h11.5a5.25 5.25 0 000-10.5h-9a5.25 5.25 0 010-10.5H23" fill="none" stroke="#0f6e7c" stroke-width="3.4" stroke-linecap="round"/>
+    <circle cx="10.5" cy="30.5" r="2.9" fill="none" stroke="#0f6e7c" stroke-width="2"/>
+    <circle cx="29" cy="9.5" r="3.7" fill="#f2b366"/>
+  </g>
+  <g font-family="Segoe UI,Helvetica,Arial,sans-serif" fill="#fffaf0">
+    <text x="232" y="166" font-size="68" font-weight="700">SafeTrip</text>
+    <text x="235" y="212" font-size="26" opacity=".85">Discover it. Plan it. Travel it together.</text>
+  </g>
+</svg>
