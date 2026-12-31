@@ -2,7 +2,7 @@
 # Create a Neon project first, then provide DATABASE_URL during Blueprint setup.
 services:
   - type: web
-    name: safetrip-planner-sai-kiran-api-4bz1
+    name: safetrip-planner-sai-kiran-api
     runtime: docker
     plan: free
     region: singapore
@@ -31,7 +31,7 @@ services:
         value: SafeTrip Planner (https://github.com/SaiKiran0078/SafeTrip-Planner; portfolio demo)
 
   - type: web
-    name: safetrip-planner-sai-kiran-4bz1
+    name: safetrip-planner-sai-kiran
     runtime: static
     rootDir: frontend
     buildCommand: npm ci && npm run build
