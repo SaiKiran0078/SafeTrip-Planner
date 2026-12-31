@@ -80,6 +80,25 @@ test("places(): caches, ranks by notability and falls back to the second Overpas
   assert.equal(calls.length, 2, "same area and categories are served from cache");
 });
 
+test("places(): splits overloaded multi-category queries and keeps successful category results", async () => {
+  const calls = [];
+  const fetchImpl = async (_url, options) => {
+    const query = new URLSearchParams(options.body).get("data");
+    calls.push(query);
+    // Simulate an overloaded provider for combined category queries.
+    if ((query.match(/->\.c\d+;/g) || []).length > 1) return jsonResponse({}, false, 504);
+    if (query.includes('["tourism"="attraction"]')) {
+      return jsonResponse({ elements: [el(31, { name: "Kapila Theertham", tourism: "attraction" })] });
+    }
+    return jsonResponse({ elements: [el(32, { name: "Tirupati Cafe", amenity: "cafe" })] });
+  };
+  const svc = createDiscoveryService({ fetchImpl, overpassUrls: ["https://mirror-a/api"] });
+  const result = await svc.places({ lat: 13.629, lng: 79.419, categories: ["landmark", "cafe"] });
+  assert.deepEqual(result.counts, { landmark: 1, cafe: 1 });
+  assert.equal(result.count, 2);
+  assert.equal(calls.length, 3, "one combined request plus one request per category");
+});
+
 test("places(): surfaces an error when every mirror fails", async () => {
   const svc = createDiscoveryService({ fetchImpl: async () => jsonResponse({}, false, 504), overpassUrls: ["https://x/api"] });
   await assert.rejects(() => svc.places({ lat: 1, lng: 1, categories: ["landmark"] }), /504/);
