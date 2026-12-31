@@ -217,6 +217,57 @@ export function createDiscoveryService({ fetchImpl = fetch, overpassUrls = confi
     throw lastError || new UpstreamError("No places provider configured");
   }
 
+  /**
+   * Keep public Overpass requests small. If a two-category request is rejected or times out,
+   * retry each category independently so one expensive selector cannot hide all results.
+   * Successful categories are retained when another category is temporarily unavailable.
+   */
+  async function overpassBatches(categories, queryFor) {
+    const batches = [];
+    for (let i = 0; i < categories.length; i += 2) batches.push(categories.slice(i, i + 2));
+    const results = await Promise.all(batches.map(async (batch) => {
+      try {
+        return { elements: await overpass(queryFor(batch)), failed: [] };
+      } catch (batchError) {
+        const individual = await Promise.all(batch.map(async (category) => {
+          try {
+            return { elements: await overpass(queryFor([category])), failed: [] };
+          } catch (error) {
+            console.warn("[discovery] Overpass category unavailable", {
+              category,
+              status: error?.status ?? null,
+              message: error?.message ?? "unknown upstream error",
+            });
+            return { elements: [], failed: [error] };
+          }
+        }));
+        const recovered = individual.some((item) => item.failed.length === 0);
+        if (!recovered) {
+          console.warn("[discovery] Overpass batch unavailable", {
+            categories: batch,
+            status: batchError?.status ?? null,
+            message: batchError?.message ?? "unknown upstream error",
+          });
+          return { elements: [], failed: [batchError] };
+        }
+        return {
+          elements: individual.flatMap((item) => item.elements),
+          failed: individual.flatMap((item) => item.failed),
+        };
+      }
+    }));
+    const elements = results.flatMap((item) => item.elements);
+    const failures = results.flatMap((item) => item.failed);
+    if (!elements.length && failures.length) throw failures[failures.length - 1];
+    if (failures.length) {
+      console.warn("[discovery] Partial place results returned", {
+        failedCategories: failures.length,
+        successfulCategories: categories.length - failures.length,
+      });
+    }
+    return elements;
+  }
+
   async function places({ lat, lng, radiusKm = 12, categories = DEFAULT_CATEGORIES, limitPerCategory = 40 }) {
     const wanted = [...new Set(categories)].filter((c) => CATEGORY_KEYS.includes(c));
     if (!wanted.length) return { center: { lat, lng }, radiusKm, count: 0, counts: {}, places: [], attribution: "OpenStreetMap contributors" };
@@ -224,7 +275,8 @@ export function createDiscoveryService({ fetchImpl = fetch, overpassUrls = confi
     const key = `${lat.toFixed(2)},${lng.toFixed(2)}|${radiusM}|${[...wanted].sort().join(",")}|${limitPerCategory}`;
     return placesCache.wrap(key, async () => {
       const center = { lat, lng };
-      const elements = await overpass(buildOverpassQuery({ lat, lng, radiusM, categories: wanted, limit: Math.max(limitPerCategory * 2, 60) }));
+      const queryFor = (batch) => buildOverpassQuery({ lat, lng, radiusM, categories: batch, limit: Math.max(limitPerCategory * 2, 60) });
+      const elements = await overpassBatches(wanted, queryFor);
       const all = dedupe(elements.map((el) => normaliseElement(el, center, wanted)).filter(Boolean)).sort((a, b) => b.score - a.score);
       const taken = {};
       const list = all.filter((p) => {
@@ -242,7 +294,7 @@ export function createDiscoveryService({ fetchImpl = fetch, overpassUrls = confi
     const wanted = [...new Set(categories)].filter((c) => CATEGORY_KEYS.includes(c));
     const query = buildAlongQuery({ line, categories: wanted, bufferM: Math.round(bufferKm * 1000) });
     return placesCache.wrap(`along|${query}`, async () => {
-      const elements = await overpass(query);
+      const elements = await overpassBatches(wanted, (batch) => buildAlongQuery({ line, categories: batch, bufferM: Math.round(bufferKm * 1000) }));
       const [lat, lng] = line[0];
       const found = dedupe(elements.map((el) => normaliseElement(el, { lat, lng }, wanted)).filter(Boolean));
       const placed = placeOnLine(line, found);
