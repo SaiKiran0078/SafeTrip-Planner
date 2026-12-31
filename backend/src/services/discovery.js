@@ -225,37 +225,46 @@ export function createDiscoveryService({ fetchImpl = fetch, overpassUrls = confi
   async function overpassBatches(categories, queryFor) {
     const batches = [];
     for (let i = 0; i < categories.length; i += 2) batches.push(categories.slice(i, i + 2));
-    const results = await Promise.all(batches.map(async (batch) => {
-      try {
-        return { elements: await overpass(queryFor(batch)), failed: [] };
-      } catch (batchError) {
-        const individual = await Promise.all(batch.map(async (category) => {
-          try {
-            return { elements: await overpass(queryFor([category])), failed: [] };
-          } catch (error) {
-            console.warn("[discovery] Overpass category unavailable", {
-              category,
-              status: error?.status ?? null,
-              message: error?.message ?? "unknown upstream error",
+    const results = new Array(batches.length);
+    let next = 0;
+    // Public Overpass instances are shared infrastructure: cap concurrent requests.
+    async function worker() {
+      while (next < batches.length) {
+        const index = next++;
+        const batch = batches[index];
+        try {
+          results[index] = { elements: await overpass(queryFor(batch)), failed: [] };
+        } catch (batchError) {
+          const individual = await Promise.all(batch.map(async (category) => {
+            try {
+              return { elements: await overpass(queryFor([category])), failed: [] };
+            } catch (error) {
+              console.warn("[discovery] Overpass category unavailable", {
+                category,
+                status: error?.status ?? null,
+                message: error?.message ?? "unknown upstream error",
+              });
+              return { elements: [], failed: [error] };
+            }
+          }));
+          const recovered = individual.some((item) => item.failed.length === 0);
+          if (!recovered) {
+            console.warn("[discovery] Overpass batch unavailable", {
+              categories: batch,
+              status: batchError?.status ?? null,
+              message: batchError?.message ?? "unknown upstream error",
             });
-            return { elements: [], failed: [error] };
+            results[index] = { elements: [], failed: [batchError] };
+          } else {
+            results[index] = {
+              elements: individual.flatMap((item) => item.elements),
+              failed: individual.flatMap((item) => item.failed),
+            };
           }
-        }));
-        const recovered = individual.some((item) => item.failed.length === 0);
-        if (!recovered) {
-          console.warn("[discovery] Overpass batch unavailable", {
-            categories: batch,
-            status: batchError?.status ?? null,
-            message: batchError?.message ?? "unknown upstream error",
-          });
-          return { elements: [], failed: [batchError] };
         }
-        return {
-          elements: individual.flatMap((item) => item.elements),
-          failed: individual.flatMap((item) => item.failed),
-        };
       }
-    }));
+    }
+    await Promise.all(Array.from({ length: Math.min(2, batches.length) }, () => worker()));
     const elements = results.flatMap((item) => item.elements);
     const failures = results.flatMap((item) => item.failed);
     if (!elements.length && failures.length) throw failures[failures.length - 1];
