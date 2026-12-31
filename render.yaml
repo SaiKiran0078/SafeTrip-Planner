@@ -2,7 +2,7 @@
 # Create a Neon project first, then provide DATABASE_URL during Blueprint setup.
 services:
   - type: web
-    name: safetrip-planner-sai-kiran-api
+    name: safetrip-planner-sai-kiran-api-4bz1
     runtime: docker
     plan: free
     region: singapore
@@ -22,7 +22,7 @@ services:
       - key: JWT_EXPIRES_IN
         value: 7d
       - key: CORS_ORIGIN
-        value: https://safetrip-planner-sai-kiran.onrender.com,http://localhost:5173
+        value: https://safetrip-planner-sai-kiran-4bz1.onrender.com,http://localhost:5173
       - key: TRUST_PROXY
         value: "1"
       - key: UPLOAD_DIR
@@ -31,14 +31,14 @@ services:
         value: SafeTrip Planner (https://github.com/SaiKiran0078/SafeTrip-Planner; portfolio demo)
 
   - type: web
-    name: safetrip-planner-sai-kiran
+    name: safetrip-planner-sai-kiran-4bz1
     runtime: static
     rootDir: frontend
     buildCommand: npm ci && npm run build
     staticPublishPath: ./dist
     envVars:
       - key: VITE_API_URL
-        value: https://safetrip-planner-sai-kiran-api.onrender.com/api
+        value: https://safetrip-planner-sai-kiran-api-4bz1.onrender.com/api
     routes:
       - type: rewrite
         source: /*
@@ -58,4 +58,4 @@ services:
         value: camera=(), microphone=(), geolocation=(self)
       - path: /*
         name: Content-Security-Policy
-        value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://*.basemaps.cartocdn.com https://*.tile.opentopomap.org https://server.arcgisonline.com https://upload.wikimedia.org https://*.wikimedia.org; connect-src 'self' https://safetrip-planner-sai-kiran-api.onrender.com https://router.project-osrm.org https://routing.openstreetmap.de; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+        value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://*.basemaps.cartocdn.com https://*.tile.opentopomap.org https://server.arcgisonline.com https://upload.wikimedia.org https://*.wikimedia.org; connect-src 'self' https://safetrip-planner-sai-kiran-api-4bz1.onrender.com https://router.project-osrm.org https://routing.openstreetmap.de; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
