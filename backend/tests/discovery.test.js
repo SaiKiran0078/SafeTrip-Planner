@@ -86,7 +86,7 @@ test("places(): splits overloaded multi-category queries and keeps successful ca
     const query = new URLSearchParams(options.body).get("data");
     calls.push(query);
     // Simulate an overloaded provider for combined category queries.
-    if ((query.match(/->\\.c\\d+;/g) || []).length > 1) return jsonResponse({}, false, 504);
+    if ((query.match(/->\.c\d+;/g) || []).length > 1) return jsonResponse({}, false, 504);
     if (query.includes('["tourism"="attraction"]')) {
       return jsonResponse({ elements: [el(31, { name: "Kapila Theertham", tourism: "attraction" })] });
     }
