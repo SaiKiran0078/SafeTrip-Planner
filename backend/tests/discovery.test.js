@@ -99,6 +99,22 @@ test("places(): splits overloaded multi-category queries and keeps successful ca
   assert.equal(calls.length, 3, "one combined request plus one request per category");
 });
 
+test("places(): stops retry fan-out and opens a short cooldown when every mirror rate-limits", async () => {
+  let calls = 0;
+  const fetchImpl = async () => {
+    calls++;
+    return jsonResponse({}, false, 429);
+  };
+  const svc = createDiscoveryService({
+    fetchImpl,
+    overpassUrls: ["https://mirror-a/api", "https://mirror-b/api"],
+  });
+  await assert.rejects(() => svc.places({ lat: 13.629, lng: 79.419, categories: ["landmark", "temple", "park", "cafe"] }), /429/);
+  assert.equal(calls, 2, "only the two configured mirrors are tried; category fan-out is skipped");
+  await assert.rejects(() => svc.places({ lat: 13.63, lng: 79.42, categories: ["cafe"] }), /rate-limiting/);
+  assert.equal(calls, 2, "subsequent requests fail fast during cooldown");
+});
+
 test("places(): surfaces an error when every mirror fails", async () => {
   const svc = createDiscoveryService({ fetchImpl: async () => jsonResponse({}, false, 504), overpassUrls: ["https://x/api"] });
   await assert.rejects(() => svc.places({ lat: 1, lng: 1, categories: ["landmark"] }), /504/);
