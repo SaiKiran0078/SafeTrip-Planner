@@ -249,18 +249,22 @@ export function createDiscoveryService({ fetchImpl = fetch, overpassUrls = confi
           // A 429 is a provider-wide signal, not a query-size problem. Do not fan out
           // individual retries: that would amplify the rate limit and make the UI slower.
           if (batchError?.status === 429) throw batchError;
-          const individual = await Promise.all(batch.map(async (category) => {
+          const individual = [];
+          for (const category of batch) {
             try {
-              return { elements: await overpass(queryFor([category])), failed: [] };
+              individual.push({ elements: await overpass(queryFor([category])), failed: [] });
             } catch (error) {
+              // A category-level 429 means the provider is throttling this service.
+              // Stop immediately; parallel retries would multiply requests and latency.
+              if (error?.status === 429) throw error;
               console.warn("[discovery] Overpass category unavailable", {
                 category,
                 status: error?.status ?? null,
                 message: error?.message ?? "unknown upstream error",
               });
-              return { elements: [], failed: [error] };
+              individual.push({ elements: [], failed: [error] });
             }
-          }));
+          }
           const recovered = individual.some((item) => item.failed.length === 0);
           if (!recovered) {
             console.warn("[discovery] Overpass batch unavailable", {
